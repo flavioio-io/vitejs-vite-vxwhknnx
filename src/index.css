@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    /* Next Spin - Dark Premium Palette */
+    --color-bg-main: #0B0D10;
+    --color-surface: #12161B;
+    --color-surface-elevated: #181D23;
+    
+    --color-text-primary: #F5F7FA;
+    --color-text-secondary: #94A0AE;
+    
+    /* Cores Funcionais */
+    --color-brand-green: #10B981; /* Ação, progresso */
+    --color-brand-blue: #3B82F6;  /* IA, análise */
+  }
+
+  /* Preparação para futuro Light Theme */
+  .theme-light {
+    /* Variáveis invertidas entrarão aqui futuramente */
+  }
+
+  body {
+    background-color: var(--color-bg-main);
+    color: var(--color-text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Seleção de Texto */
+  ::selection {
+    background-color: rgba(16, 185, 129, 0.2); /* Verde translúcido */
+    color: var(--color-brand-green);
+  }
+
+  /* Customização do Scrollbar - Estilo Sóbrio/Premium */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  
+  ::-webkit-scrollbar-track {
+    background: var(--color-bg-main);
+  }
+  
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-surface-elevated);
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-text-secondary);
+  }
+}

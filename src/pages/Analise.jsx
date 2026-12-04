@@ -7,6 +7,16 @@ import {
   initializeAI, drawPose, analisarBiomecanica, criarSuavizadorBiomecanico,
 } from '../services/poseService';
 
+function corBadge(status) {
+  if (['Ideal', 'Rotação Ideal', 'Alinhado'].includes(status)) {
+    return 'text-[#10B981] bg-[#10B981]/15 border border-[#10B981]/30';
+  }
+  if (['Base / Espera', 'Base Neutra', 'Aguardando', 'Parado'].includes(status)) {
+    return 'text-[#94A0AE] bg-[#1E232B] border border-[#333A45]';
+  }
+  return 'text-[#F59E0B] bg-[#F59E0B]/15 border border-[#F59E0B]/40';
+}
+
 function MiniGraficoLinha({ dados, chave, cor, indiceDestaque = 0, minVal = 0, maxVal = 180 }) {
   const w = 180, h = 48, pad = 6;
   if (!dados || dados.length < 2) {
@@ -64,21 +74,15 @@ function gerarResumoSessao(amostras, golpe) {
     amostras,
     faixaCotovelo: `${minCot}º – ${maxCot}º`,
     cotovelo: {
-      valor: c.cotovelo,
-      tempo: c.t.toFixed(1),
-      indice: idxCot,
+      valor: c.cotovelo, tempo: c.t.toFixed(1), indice: idxCot,
       status: c.cotovelo >= minCot && c.cotovelo <= maxCot ? 'Ideal' : 'Ajustável',
     },
     velocidade: {
-      valor: v.vel,
-      tempo: v.t.toFixed(1),
-      indice: idxVel,
+      valor: v.vel, tempo: v.t.toFixed(1), indice: idxVel,
       status: v.vel >= 45 ? 'Explosivo' : v.vel >= 20 ? 'Médio / Forte' : 'Controle',
     },
     tronco: {
-      valor: t.tronco,
-      tempo: t.t.toFixed(1),
-      indice: idxTro,
+      valor: t.tronco, tempo: t.t.toFixed(1), indice: idxTro,
       status: golpe === 'backhand'
         ? (t.tronco <= 35 ? 'Alinhado' : 'Girando Muito')
         : (t.tronco >= 25 ? 'Rotação Ideal' : 'Pouca Rotação'),
@@ -101,20 +105,13 @@ export default function Analise() {
   const [aiState, setAiState] = useState('Inicializando IA...');
   const [cameraPronta, setCameraPronta] = useState(false);
   const [error, setError] = useState(null);
-
   const [relatorioAberto, setRelatorioAberto] = useState(false);
   const [resumoSessao, setResumoSessao] = useState(null);
 
   const [metricas, setMetricas] = useState({
-    detectado: false,
-    anguloCotovelo: 0,
-    statusCotovelo: 'Aguardando',
-    velocidadeKmh: 0,
-    statusVelocidade: 'Parado',
-    rotacaoTronco: 0,
-    rotacaoPico: 0,
-    statusTronco: 'Aguardando',
-    troncoIdealAtivo: false,
+    detectado: false, anguloCotovelo: 0, statusCotovelo: 'Aguardando',
+    velocidadeKmh: 0, statusVelocidade: 'Parado', rotacaoTronco: 0,
+    rotacaoPico: 0, statusTronco: 'Aguardando', troncoIdealAtivo: false,
     dica: 'Posicione o tronco e o braço da raquete visíveis na câmera.',
   });
 
@@ -138,32 +135,19 @@ export default function Analise() {
     suavizadorRef.current?.reset();
   }, [maoDominante]);
 
-  useEffect(() => {
-    relatorioAbertoRef.current = relatorioAberto;
-  }, [relatorioAberto]);
+  useEffect(() => { relatorioAbertoRef.current = relatorioAberto; }, [relatorioAberto]);
 
   useEffect(() => {
-    let ativo = true;
-    let stream = null;
-    let rafId = null;
-    let lastVideoTime = -1;
-    let lastDetectTs = 0;
-    let ultimoPunho = null;
-    let ultimoTs = null;
-    let ultimaUI = 0;
-    let ultimaAmostra = 0;
-    let troncoIdealAte = 0;
+    let ativo = true, stream = null, rafId = null, lastVideoTime = -1, lastDetectTs = 0;
+    let ultimoPunho = null, ultimoTs = null, ultimaUI = 0, ultimaAmostra = 0, troncoIdealAte = 0;
 
     suavizadorRef.current = criarSuavizadorBiomecanico({
-      modoPro: false,
-      janelaMedia: 6,
-      intervaloStatusMs: 950,
-      duracaoPicoMs: 2500,
+      modoPro: false, janelaMedia: 5, intervaloStatusMs: 750, duracaoPicoMs: 2200,
     });
     historicoRef.current = [];
     inicioSessaoRef.current = performance.now();
 
-    const startSystem = async () => {
+    (async () => {
       try {
         setAiState('Carregando MediaPipe...');
         const poseLandmarker = await initializeAI();
@@ -179,19 +163,14 @@ export default function Analise() {
           stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
         }
 
-        if (!ativo) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-
+        if (!ativo) { stream.getTracks().forEach((t) => t.stop()); return; }
         const video = videoRef.current;
         if (!video) return;
         video.srcObject = stream;
 
         const predict = () => {
           if (!ativo) return;
-          const vid = videoRef.current;
-          const canvas = canvasRef.current;
+          const vid = videoRef.current, canvas = canvasRef.current;
 
           if (
             vid && canvas && vid.readyState >= 2 && vid.videoWidth > 0 &&
@@ -199,8 +178,7 @@ export default function Analise() {
           ) {
             lastVideoTime = vid.currentTime;
             if (canvas.width !== vid.videoWidth || canvas.height !== vid.videoHeight) {
-              canvas.width = vid.videoWidth;
-              canvas.height = vid.videoHeight;
+              canvas.width = vid.videoWidth; canvas.height = vid.videoHeight;
             }
 
             const now = Math.max(performance.now(), lastDetectTs + 1);
@@ -220,6 +198,7 @@ export default function Analise() {
                 ultimoTimestamp: ultimoTs,
                 timestampAtual: now,
                 modoPro: false,
+                worldLandmarks: results.worldLandmarks,
               });
 
               ultimoPunho = bruta.punhoAtual;
@@ -240,9 +219,9 @@ export default function Analise() {
 
               if (suave.rotacaoTronco >= 25) troncoIdealAte = now + 1800;
 
-              if (now - ultimaUI >= 200) {
+              if (now - ultimaUI >= 180) {
                 ultimaUI = now;
-                setAiState('Atleta detectado');
+                setAiState(suave.detectado ? 'Atleta detectado' : 'Ajuste enquadramento');
                 setMetricas({
                   detectado: suave.detectado,
                   anguloCotovelo: suave.anguloCotovelo,
@@ -257,14 +236,11 @@ export default function Analise() {
                 });
               }
             } else if (now - ultimaUI >= 350) {
-              ultimaUI = now;
-              ultimoPunho = null;
-              ultimoTs = null;
+              ultimaUI = now; ultimoPunho = null; ultimoTs = null;
               setAiState('Aguardando atleta...');
               setMetricas((prev) => ({ ...prev, detectado: false }));
             }
           }
-
           rafId = requestAnimationFrame(predict);
         };
 
@@ -282,9 +258,7 @@ export default function Analise() {
           setAiState('Câmera indisponível');
         }
       }
-    };
-
-    startSystem();
+    })();
 
     return () => {
       ativo = false;
@@ -297,92 +271,63 @@ export default function Analise() {
     setResumoSessao(gerarResumoSessao(historicoRef.current, golpe));
     setRelatorioAberto(true);
   };
-
   const reiniciarSessao = () => {
-    historicoRef.current = [];
-    inicioSessaoRef.current = performance.now();
-    suavizadorRef.current?.reset();
-    setResumoSessao(null);
-    setRelatorioAberto(false);
+    historicoRef.current = []; inicioSessaoRef.current = performance.now();
+    suavizadorRef.current?.reset(); setResumoSessao(null); setRelatorioAberto(false);
   };
 
   const pctCotovelo = Math.min(100, Math.round((metricas.anguloCotovelo / 180) * 100));
   const pctVelocidade = Math.min(100, Math.round((metricas.velocidadeKmh / 90) * 100));
   const pctTronco = Math.min(100, Math.round((metricas.rotacaoTronco / 90) * 100));
+  const erroCotovelo = ['Braço Esticado', 'Braço Travado', 'Muito Fechado'].includes(metricas.statusCotovelo);
   const zonaEsquerda = golpe === 'backhand' ? '41%' : '47%';
-  const zonaLargura = golpe === 'backhand' ? '22%' : '22%';
 
   return (
     <div className="bg-[#090A0C] text-[#F5F7FA] min-h-screen p-6 w-full selection:bg-[#10B981]/30">
       <div className="max-w-7xl mx-auto pt-6">
-        {/* Barra Superior */}
         <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
-          <button
-            onClick={() => navigate('/dashboard')}
-            className="text-[#94A0AE] hover:text-[#F5F7FA] flex items-center gap-2 transition-colors font-medium"
-          >
+          <button onClick={() => navigate('/dashboard')} className="text-[#94A0AE] hover:text-[#F5F7FA] flex items-center gap-2 font-medium">
             <ArrowLeft size={20} /> Voltar ao Painel
           </button>
 
-          {/* Controles de Golpe e Mão Dominante */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex bg-[#12161B] border border-[#1E232B] rounded-xl p-1 gap-1">
               {['forehand', 'backhand'].map((g) => (
-                <button
-                  key={g}
-                  onClick={() => setGolpe(g)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                    golpe === g ? 'bg-[#10B981] text-[#090A0C]' : 'text-[#94A0AE] hover:text-[#F5F7FA]'
-                  }`}
-                >
+                <button key={g} onClick={() => setGolpe(g)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${golpe === g ? 'bg-[#10B981] text-[#090A0C]' : 'text-[#94A0AE] hover:text-[#F5F7FA]'}`}>
                   {g === 'forehand' ? 'Forehand' : 'Backhand'}
                 </button>
               ))}
             </div>
 
-            <button
-              onClick={() => setMaoDominante((m) => (m === 'Direita' ? 'Esquerda' : 'Direita'))}
-              className="px-3 py-2 bg-[#12161B] border border-[#1E232B] hover:border-[#333A45] rounded-xl text-xs font-bold text-[#F5F7FA] flex items-center gap-1.5 transition-colors"
-              title="Alterar braço rastreado pela IA"
-            >
+            <button onClick={() => setMaoDominante((m) => (m === 'Direita' ? 'Esquerda' : 'Direita'))}
+              className="px-3 py-2 bg-[#12161B] border border-[#1E232B] hover:border-[#333A45] rounded-xl text-xs font-bold text-[#F5F7FA] flex items-center gap-1.5">
               <Hand size={14} className="text-[#3B82F6]" />
               {maoDominante === 'Direita' ? 'Destro' : 'Canhoto'}
             </button>
 
             <div className="flex items-center gap-2 px-3.5 py-2 bg-[#12161B] border border-[#1E232B] rounded-xl text-xs">
               <span className={`w-2 h-2 rounded-full ${aiState === 'Atleta detectado' ? 'bg-[#10B981] animate-pulse' : 'bg-[#3B82F6]'}`} />
-              <span className="font-mono text-[#94A0AE]">
-                <strong className="text-[#F5F7FA]">{aiState}</strong>
-              </span>
+              <span className="font-mono text-[#F5F7FA] font-bold">{aiState}</span>
             </div>
           </div>
         </div>
 
         {error && (
           <div className="bg-red-500/10 border border-red-500/40 text-red-300 p-4 rounded-2xl mb-6 flex items-center gap-3 text-sm">
-            <AlertTriangle size={20} className="shrink-0" />
-            <span>{error}</span>
+            <AlertTriangle size={20} className="shrink-0" /><span>{error}</span>
           </div>
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* VIEWPORT DA CÂMERA + ESQUELETO MEDIAPIPE */}
           <div className="lg:col-span-2 bg-[#12161B] rounded-3xl border border-[#1E232B] overflow-hidden relative min-h-[500px] flex items-center justify-center shadow-2xl">
-            <video
-              ref={videoRef}
-              className="absolute inset-0 w-full h-full object-cover scale-x-[-1]"
-              playsInline
-              muted
-            />
-            <canvas
-              ref={canvasRef}
-              className="absolute inset-0 w-full h-full object-cover scale-x-[-1] z-10 pointer-events-none"
-            />
+            <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover scale-x-[-1]" playsInline muted />
+            <canvas ref={canvasRef} className="absolute inset-0 w-full h-full object-cover scale-x-[-1] z-10 pointer-events-none" />
 
             <div className="absolute top-4 left-4 z-20 bg-[#090A0C]/85 backdrop-blur-md px-3 py-1.5 rounded-lg border border-[#1E232B] flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
               <span className="text-xs font-medium text-[#F5F7FA]">
-                Câmera IA Real • {golpe === 'forehand' ? 'Forehand' : 'Backhand'} ({maoDominante === 'Direita' ? 'Braço Dir.' : 'Braço Esq.'})
+                Câmera IA 3D • {golpe === 'forehand' ? 'Forehand' : 'Backhand'} ({maoDominante === 'Direita' ? 'Braço Dir.' : 'Braço Esq.'})
               </span>
             </div>
 
@@ -395,47 +340,41 @@ export default function Analise() {
             )}
           </div>
 
-          {/* PAINEL DE TELEMETRIA REAL SUAVIZADA */}
           <div className="bg-[#12161B] rounded-3xl border border-[#1E232B] p-6 flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-3 mb-5">
-                <div className="p-2 bg-[#10B981]/10 rounded-xl border border-[#10B981]/20 text-[#10B981]">
-                  <Activity size={22} />
-                </div>
+                <div className="p-2 bg-[#10B981]/10 rounded-xl border border-[#10B981]/20 text-[#10B981]"><Activity size={22} /></div>
                 <div>
                   <h3 className="text-lg font-bold text-[#F5F7FA]">Telemetria ao Vivo</h3>
-                  <p className="text-[11px] text-[#94A0AE]">MediaPipe Pose • Dados reais suavizados</p>
+                  <p className="text-[11px] text-[#94A0AE]">MediaPipe Pose • Leitura 3D + Flexão</p>
                 </div>
               </div>
 
               <div className="space-y-3 font-mono w-full">
-                {/* Cotovelo */}
-                <div className="bg-[#090A0C] p-4 rounded-2xl border border-[#1E232B]">
+                <div className={`bg-[#090A0C] p-4 rounded-2xl border transition-colors ${erroCotovelo ? 'border-[#F59E0B]/60' : 'border-[#1E232B]'}`}>
                   <div className="flex justify-between items-center gap-2 mb-2">
                     <div>
-                      <p className="text-[#94A0AE] text-[11px]">Ângulo do Cotovelo (2D Real)</p>
-                      <p className="text-2xl font-bold text-[#10B981]">
+                      <p className="text-[#94A0AE] text-[11px]">Ângulo do Cotovelo (3D Real)</p>
+                      <p className={`text-2xl font-bold ${erroCotovelo ? 'text-[#F59E0B]' : 'text-[#10B981]'}`}>
                         {metricas.detectado ? `${metricas.anguloCotovelo}º` : '--'}
                       </p>
                     </div>
-                    <span className="text-xs font-semibold text-[#10B981] bg-[#10B981]/10 px-2.5 py-1 rounded-lg whitespace-nowrap">
+                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-lg whitespace-nowrap ${corBadge(metricas.statusCotovelo)}`}>
                       {metricas.statusCotovelo}
                     </span>
                   </div>
                   <div className="h-2 bg-[#161B22] rounded-full relative overflow-hidden">
-                    <div className="absolute top-0 bottom-0 bg-[#10B981]/25" style={{ left: zonaEsquerda, width: zonaLargura }} />
-                    <div className="h-full bg-[#10B981] rounded-full transition-all duration-300" style={{ width: `${pctCotovelo}%` }} />
+                    <div className="absolute top-0 bottom-0 bg-[#10B981]/25" style={{ left: zonaEsquerda, width: '22%' }} />
+                    <div className={`h-full rounded-full transition-all duration-300 ${erroCotovelo ? 'bg-[#F59E0B]' : 'bg-[#10B981]'}`} style={{ width: `${pctCotovelo}%` }} />
                   </div>
                 </div>
 
-                {/* Velocidade do Punho */}
                 <div className="bg-[#090A0C] p-4 rounded-2xl border border-[#1E232B]">
                   <div className="flex justify-between items-center gap-2 mb-2">
                     <div>
                       <p className="text-[#94A0AE] text-[11px]">Pico do Punho (Est. Cinemática)</p>
                       <p className="text-2xl font-bold text-[#3B82F6]">
-                        {metricas.detectado ? metricas.velocidadeKmh : '--'}{' '}
-                        <span className="text-sm font-normal text-[#94A0AE]">km/h</span>
+                        {metricas.detectado ? metricas.velocidadeKmh : '--'} <span className="text-sm font-normal text-[#94A0AE]">km/h</span>
                       </p>
                     </div>
                     <span className="text-xs font-semibold text-[#3B82F6] bg-[#3B82F6]/10 px-2.5 py-1 rounded-lg whitespace-nowrap">
@@ -447,7 +386,6 @@ export default function Analise() {
                   </div>
                 </div>
 
-                {/* Rotação do Tronco (acende no momento ideal no Forehand, ou mostra alinhamento no Backhand) */}
                 {golpe === 'backhand' || metricas.troncoIdealAtivo ? (
                   <div className="bg-[#090A0C] p-4 rounded-2xl border border-[#A855F7]/60 shadow-[0_0_20px_rgba(168,85,247,0.12)]">
                     <div className="flex justify-between items-center gap-2 mb-2">
@@ -459,7 +397,7 @@ export default function Analise() {
                           {metricas.detectado ? `${metricas.rotacaoTronco}º` : '--'}
                         </p>
                       </div>
-                      <span className="text-xs font-semibold text-[#A855F7] bg-[#A855F7]/15 px-2.5 py-1 rounded-lg whitespace-nowrap">
+                      <span className={`text-xs font-semibold px-2.5 py-1 rounded-lg whitespace-nowrap ${corBadge(metricas.statusTronco)}`}>
                         {metricas.statusTronco}
                       </span>
                     </div>
@@ -480,17 +418,16 @@ export default function Analise() {
                 )}
               </div>
 
-              <div className="mt-4 p-3.5 bg-[#0B0D10] rounded-xl border border-[#1E232B] text-xs text-[#94A0AE] leading-relaxed">
-                <strong className="text-[#10B981] font-semibold block mb-1">Leitura da IA em Tempo Real:</strong>
+              <div className={`mt-4 p-3.5 bg-[#0B0D10] rounded-xl border text-xs leading-relaxed ${erroCotovelo ? 'border-[#F59E0B]/40 text-[#FDE68A]' : 'border-[#1E232B] text-[#94A0AE]'}`}>
+                <strong className={`font-semibold block mb-1 ${erroCotovelo ? 'text-[#F59E0B]' : 'text-[#10B981]'}`}>
+                  {erroCotovelo ? 'Correção Técnica:' : 'Leitura da IA em Tempo Real:'}
+                </strong>
                 {metricas.dica}
               </div>
             </div>
 
             <div className="mt-5 pt-4 border-t border-[#1E232B]">
-              <button
-                onClick={abrirRelatorio}
-                className="w-full bg-[#10B981] hover:bg-[#059669] text-[#090A0C] font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors"
-              >
+              <button onClick={abrirRelatorio} className="w-full bg-[#10B981] hover:bg-[#059669] text-[#090A0C] font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors">
                 <BarChart3 size={18} /> Ver Relatório da Sessão
               </button>
             </div>
@@ -498,21 +435,14 @@ export default function Analise() {
         </div>
       </div>
 
-      {/* MODAL RELATÓRIO FINAL DA SESSÃO AO VIVO */}
       {relatorioAberto && (
         <div className="fixed inset-0 bg-[#090A0C]/90 z-50 flex items-center justify-center p-4 backdrop-blur-md">
           <div className="bg-[#12161B] border border-[#1E232B] rounded-3xl w-full max-w-5xl p-6 sm:p-8 shadow-2xl">
             <div className="flex items-center gap-3 mb-6">
-              <div className="p-2.5 bg-[#10B981]/10 rounded-xl border border-[#10B981]/20 text-[#10B981]">
-                <BarChart3 size={22} />
-              </div>
+              <div className="p-2.5 bg-[#10B981]/10 rounded-xl border border-[#10B981]/20 text-[#10B981]"><BarChart3 size={22} /></div>
               <div>
-                <h3 className="text-xl font-bold text-[#F5F7FA]">
-                  Relatório da Sessão ao Vivo — {golpe === 'forehand' ? 'Forehand' : 'Backhand'}
-                </h3>
-                <p className="text-xs text-[#94A0AE] mt-0.5">
-                  Melhores registros e curvas biomecânicas capturadas na sua webcam (ponto branco indica o pico ideal)
-                </p>
+                <h3 className="text-xl font-bold text-[#F5F7FA]">Relatório da Sessão ao Vivo — {golpe === 'forehand' ? 'Forehand' : 'Backhand'}</h3>
+                <p className="text-xs text-[#94A0AE] mt-0.5">Melhores registros e curvas biomecânicas capturadas na sua webcam</p>
               </div>
             </div>
 
@@ -530,54 +460,25 @@ export default function Analise() {
                   </thead>
                   <tbody className="divide-y divide-[#1E232B] text-sm">
                     <tr>
-                      <td className="py-4 px-4">
-                        <p className="font-bold text-[#F5F7FA]">Ângulo do Cotovelo</p>
-                        <p className="text-[11px] text-[#94A0AE]">Medição angular 2D real • {resumoSessao.cotovelo.tempo}s</p>
-                      </td>
-                      <td className="py-4 px-4">
-                        <MiniGraficoLinha dados={resumoSessao.amostras} chave="cotovelo" cor="#10B981" indiceDestaque={resumoSessao.cotovelo.indice} minVal={40} maxVal={160} />
-                      </td>
+                      <td className="py-4 px-4"><p className="font-bold text-[#F5F7FA]">Ângulo do Cotovelo</p><p className="text-[11px] text-[#94A0AE]">Medição vetorial 3D • {resumoSessao.cotovelo.tempo}s</p></td>
+                      <td className="py-4 px-4"><MiniGraficoLinha dados={resumoSessao.amostras} chave="cotovelo" cor="#10B981" indiceDestaque={resumoSessao.cotovelo.indice} minVal={40} maxVal={175} /></td>
                       <td className="py-4 px-4 font-mono text-xl font-bold text-[#10B981]">{resumoSessao.cotovelo.valor}º</td>
                       <td className="py-4 px-4 font-mono text-xs text-[#94A0AE]">{resumoSessao.faixaCotovelo}</td>
-                      <td className="py-4 px-4">
-                        <span className="text-xs font-semibold text-[#10B981] bg-[#10B981]/10 border border-[#10B981]/20 px-2.5 py-1 rounded-lg whitespace-nowrap">
-                          {resumoSessao.cotovelo.status}
-                        </span>
-                      </td>
+                      <td className="py-4 px-4"><span className={`text-xs font-semibold px-2.5 py-1 rounded-lg whitespace-nowrap ${corBadge(resumoSessao.cotovelo.status)}`}>{resumoSessao.cotovelo.status}</span></td>
                     </tr>
                     <tr>
-                      <td className="py-4 px-4">
-                        <p className="font-bold text-[#F5F7FA]">Velocidade do Punho</p>
-                        <p className="text-[11px] text-[#94A0AE]">Estimativa cinemática • {resumoSessao.velocidade.tempo}s</p>
-                      </td>
-                      <td className="py-4 px-4">
-                        <MiniGraficoLinha dados={resumoSessao.amostras} chave="vel" cor="#3B82F6" indiceDestaque={resumoSessao.velocidade.indice} minVal={0} maxVal={90} />
-                      </td>
-                      <td className="py-4 px-4 font-mono text-xl font-bold text-[#3B82F6]">
-                        {resumoSessao.velocidade.valor} <span className="text-xs font-normal text-[#94A0AE]">km/h</span>
-                      </td>
+                      <td className="py-4 px-4"><p className="font-bold text-[#F5F7FA]">Velocidade do Punho</p><p className="text-[11px] text-[#94A0AE]">Estimativa cinemática • {resumoSessao.velocidade.tempo}s</p></td>
+                      <td className="py-4 px-4"><MiniGraficoLinha dados={resumoSessao.amostras} chave="vel" cor="#3B82F6" indiceDestaque={resumoSessao.velocidade.indice} minVal={0} maxVal={90} /></td>
+                      <td className="py-4 px-4 font-mono text-xl font-bold text-[#3B82F6]">{resumoSessao.velocidade.valor} <span className="text-xs font-normal text-[#94A0AE]">km/h</span></td>
                       <td className="py-4 px-4 font-mono text-xs text-[#94A0AE]">&gt; 25 km/h (pico)</td>
-                      <td className="py-4 px-4">
-                        <span className="text-xs font-semibold text-[#3B82F6] bg-[#3B82F6]/10 border border-[#3B82F6]/20 px-2.5 py-1 rounded-lg whitespace-nowrap">
-                          {resumoSessao.velocidade.status}
-                        </span>
-                      </td>
+                      <td className="py-4 px-4"><span className="text-xs font-semibold text-[#3B82F6] bg-[#3B82F6]/10 border border-[#3B82F6]/20 px-2.5 py-1 rounded-lg whitespace-nowrap">{resumoSessao.velocidade.status}</span></td>
                     </tr>
                     <tr>
-                      <td className="py-4 px-4">
-                        <p className="font-bold text-[#F5F7FA]">Rotação do Tronco</p>
-                        <p className="text-[11px] text-[#94A0AE]">Estimativa 3D por profundidade • {resumoSessao.tronco.tempo}s</p>
-                      </td>
-                      <td className="py-4 px-4">
-                        <MiniGraficoLinha dados={resumoSessao.amostras} chave="tronco" cor="#A855F7" indiceDestaque={resumoSessao.tronco.indice} minVal={0} maxVal={90} />
-                      </td>
+                      <td className="py-4 px-4"><p className="font-bold text-[#F5F7FA]">Rotação do Tronco</p><p className="text-[11px] text-[#94A0AE]">Estimativa 3D por profundidade • {resumoSessao.tronco.tempo}s</p></td>
+                      <td className="py-4 px-4"><MiniGraficoLinha dados={resumoSessao.amostras} chave="tronco" cor="#A855F7" indiceDestaque={resumoSessao.tronco.indice} minVal={0} maxVal={90} /></td>
                       <td className="py-4 px-4 font-mono text-xl font-bold text-[#A855F7]">{resumoSessao.tronco.valor}º</td>
                       <td className="py-4 px-4 font-mono text-xs text-[#94A0AE]">{golpe === 'backhand' ? '≤ 35º' : '25º – 65º'}</td>
-                      <td className="py-4 px-4">
-                        <span className="text-xs font-semibold text-[#A855F7] bg-[#A855F7]/10 border border-[#A855F7]/20 px-2.5 py-1 rounded-lg whitespace-nowrap">
-                          {resumoSessao.tronco.status}
-                        </span>
-                      </td>
+                      <td className="py-4 px-4"><span className={`text-xs font-semibold px-2.5 py-1 rounded-lg whitespace-nowrap ${corBadge(resumoSessao.tronco.status)}`}>{resumoSessao.tronco.status}</span></td>
                     </tr>
                   </tbody>
                 </table>
@@ -589,16 +490,10 @@ export default function Analise() {
             )}
 
             <div className="mt-6 flex flex-col sm:flex-row justify-between items-center gap-3">
-              <button
-                onClick={reiniciarSessao}
-                className="w-full sm:w-auto px-5 py-3 rounded-xl bg-[#0B0D10] border border-[#1E232B] hover:border-[#333A45] text-[#F5F7FA] font-bold text-sm flex items-center justify-center gap-2"
-              >
+              <button onClick={reiniciarSessao} className="w-full sm:w-auto px-5 py-3 rounded-xl bg-[#0B0D10] border border-[#1E232B] hover:border-[#333A45] text-[#F5F7FA] font-bold text-sm flex items-center justify-center gap-2">
                 <RotateCcw size={16} /> Nova Sessão na Câmera
               </button>
-              <button
-                onClick={() => navigate('/dashboard')}
-                className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#10B981] hover:bg-[#059669] text-[#090A0C] font-bold text-sm"
-              >
+              <button onClick={() => navigate('/dashboard')} className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#10B981] hover:bg-[#059669] text-[#090A0C] font-bold text-sm">
                 Finalizar e Voltar ao Painel
               </button>
             </div>

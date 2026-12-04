@@ -3,15 +3,14 @@ import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 let poseLandmarkerInstance = null;
 let initPromise = null;
 
-// Conexões do esqueleto (tronco, braços e pernas)
 const POSE_CONNECTIONS = [
-  [11, 12], // ombros
-  [11, 13], [13, 15], // braço esquerdo
-  [12, 14], [14, 16], // braço direito
-  [11, 23], [12, 24], // lateral do tronco
-  [23, 24], // quadril
-  [23, 25], [25, 27], // perna esquerda
-  [24, 26], [26, 28], // perna direita
+  [11, 12],
+  [11, 13], [13, 15],
+  [12, 14], [14, 16],
+  [11, 23], [12, 24],
+  [23, 24],
+  [23, 25], [25, 27],
+  [24, 26], [26, 28],
 ];
 
 export async function initializeAI() {
@@ -91,18 +90,27 @@ export function drawPose(ctx, landmarksList) {
   ctx.restore();
 }
 
-function calcularAngulo(a, b, c) {
-  const rad =
-    Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
+function calcularAngulo2D(a, b, c) {
+  const rad = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
   let angulo = Math.abs((rad * 180) / Math.PI);
   if (angulo > 180) angulo = 360 - angulo;
   return Math.round(angulo);
 }
 
+function calcularAngulo3D(a, b, c) {
+  const ba = { x: a.x - b.x, y: a.y - b.y, z: (a.z ?? 0) - (b.z ?? 0) };
+  const bc = { x: c.x - b.x, y: c.y - b.y, z: (c.z ?? 0) - (b.z ?? 0) };
+  const dot = ba.x * bc.x + ba.y * bc.y + ba.z * bc.z;
+  const mag = Math.hypot(ba.x, ba.y, ba.z) * Math.hypot(bc.x, bc.y, bc.z);
+  if (mag === 0) return 0;
+  const cos = Math.max(-1, Math.min(1, dot / mag));
+  return Math.round((Math.acos(cos) * 180) / Math.PI);
+}
+
 function classificarVelocidade(velocidadeKmh) {
   if (velocidadeKmh >= 45) return 'Explosivo';
   if (velocidadeKmh >= 20) return 'Médio';
-  if (velocidadeKmh >= 6) return 'Controle';
+  if (velocidadeKmh >= 8) return 'Controle';
   return 'Parado';
 }
 
@@ -112,6 +120,7 @@ function classificarGolpe({
   rotacaoTronco,
   rotacaoReferencia,
   velocidadeKmh,
+  amplitudeCotovelo = 20,
   modoPro = false,
 }) {
   const statusVelocidade = classificarVelocidade(velocidadeKmh);
@@ -132,62 +141,70 @@ function classificarGolpe({
     }
 
     let statusTronco = 'Base Neutra';
-    if (rotacaoReferencia >= 38) {
-      statusTronco = 'Giro Explosivo';
-    } else if (rotacaoReferencia >= 20) {
-      statusTronco = 'Rotação Ativa';
-    }
+    if (rotacaoReferencia >= 38) statusTronco = 'Giro Explosivo';
+    else if (rotacaoReferencia >= 20) statusTronco = 'Rotação Ativa';
 
     return { statusCotovelo, statusTronco, statusVelocidade, dica };
   }
 
+  const limiteAberto = golpe === 'backhand' ? 115 : 125;
+  const limiteFechado = golpe === 'backhand' ? 70 : 80;
+
+  if (velocidadeKmh < 8) {
+    if (anguloCotovelo > limiteAberto + 5) {
+      return {
+        statusCotovelo: 'Braço Esticado',
+        statusTronco: 'Base Neutra',
+        statusVelocidade,
+        dica: 'Braço muito reto/duro na base! Semiflexione o cotovelo (~95°–110°) antes de golpear.',
+      };
+    }
+    return {
+      statusCotovelo: 'Base / Espera',
+      statusTronco: 'Base Neutra',
+      statusVelocidade,
+      dica: 'Base pronta. Execute o golpe com aceleração para a IA avaliar cotovelo e tronco.',
+    };
+  }
+
   let statusCotovelo = 'Ideal';
   let statusTronco = 'Estável';
-  let dica =
-    'Boa mecânica! Mantenha o ritmo e a recuperação rápida para a base.';
+  let dica = 'Boa mecânica! Cotovelo ativo com flexão e tronco bem coordenados.';
+
+  if (anguloCotovelo > limiteAberto) {
+    statusCotovelo = 'Braço Esticado';
+    dica =
+      golpe === 'backhand'
+        ? 'Braço muito duro/esticado no Backhand! Mantenha a raquete compacta à frente do abdômen (75°–115°).'
+        : 'Braço duro/esticado no golpe! Flexione o cotovelo (85°–120°) para acelerar o antebraço no contato.';
+  } else if (anguloCotovelo < limiteFechado) {
+    statusCotovelo = 'Muito Fechado';
+    dica = 'Cotovelo fechado demais junto ao corpo; dê um pouco de espaço para o golpe fluir.';
+  } else if (velocidadeKmh >= 14 && amplitudeCotovelo < 10) {
+    statusCotovelo = 'Braço Travado';
+    dica =
+      'Cotovelo rígido (braço duro)! Feche o antebraço durante a batida em vez de empurrar só com o ombro.';
+  }
 
   if (golpe === 'backhand') {
-    if (anguloCotovelo < 75) {
-      statusCotovelo = 'Muito Fechado';
-      dica =
-        'Abra um pouco o cotovelo (75°–115°) para ganhar alcance à frente do abdômen.';
-    } else if (anguloCotovelo > 115) {
-      statusCotovelo = 'Muito Aberto';
-      dica =
-        'Feche levemente o cotovelo e mantenha a raquete compacta na frente do corpo.';
-    }
-
     if (rotacaoTronco <= 35) {
       statusTronco = 'Alinhado';
     } else {
       statusTronco = 'Girando Muito';
       if (statusCotovelo === 'Ideal') {
-        dica =
-          'No Backhand, mantenha os ombros mais paralelos à mesa e acelere o antebraço.';
+        dica = 'No Backhand, mantenha os ombros mais paralelos à mesa e acelere o antebraço.';
       }
     }
   } else {
-    if (anguloCotovelo < 85) {
-      statusCotovelo = 'Muito Fechado';
-      dica =
-        'Evite colar o braço no corpo; mantenha o cotovelo entre 85° e 125° no impacto.';
-    } else if (anguloCotovelo > 125) {
-      statusCotovelo = 'Muito Aberto';
-      dica =
-        'Flexione um pouco mais o cotovelo para acelerar o antebraço na hora do contato.';
-    }
-
-    if (rotacaoReferencia < 20) {
+    if (rotacaoReferencia < 18) {
       statusTronco = 'Pouca Rotação';
       if (statusCotovelo === 'Ideal') {
-        dica =
-          'Use mais rotação de quadril e tronco no Forehand para gerar potência sem forçar o ombro.';
+        dica = 'Bom cotovelo, mas faltou girar quadril e tronco para gerar potência no Forehand.';
       }
     } else if (rotacaoTronco > 65) {
       statusTronco = 'Excesso de Giro';
       if (statusCotovelo === 'Ideal') {
-        dica =
-          'Controle o giro final do tronco para recuperar a base mais rápido.';
+        dica = 'Controle o giro final do tronco para recuperar a base mais rápido.';
       }
     } else {
       statusTronco = 'Rotação Ideal';
@@ -205,6 +222,7 @@ export function analisarBiomecanica(landmarksList, opcoes = {}) {
     ultimoTimestamp = null,
     timestampAtual = performance.now(),
     modoPro = false,
+    worldLandmarks = null,
   } = opcoes;
 
   if (!landmarksList || landmarksList.length === 0) {
@@ -235,7 +253,13 @@ export function analisarBiomecanica(landmarksList, opcoes = {}) {
   const cotovelo = canhoto ? pose[13] : pose[14];
   const punho = canhoto ? pose[15] : pose[16];
 
-  if (!ombro || !cotovelo || !punho) {
+  const minVis = modoPro ? 0.3 : 0.45;
+  if (
+    !ombro || !cotovelo || !punho ||
+    (ombro.visibility ?? 1) < minVis ||
+    (cotovelo.visibility ?? 1) < minVis ||
+    (punho.visibility ?? 1) < minVis
+  ) {
     return {
       detectado: false,
       golpe,
@@ -245,13 +269,23 @@ export function analisarBiomecanica(landmarksList, opcoes = {}) {
       statusVelocidade: 'Parado',
       rotacaoTronco: 0,
       statusTronco: 'Aguardando',
-      dica: 'Mantenha ombro, cotovelo e punho visíveis para a leitura biomecânica.',
+      dica: 'Afaste um pouco para mostrar ombro, cotovelo e punho inteiros na câmera.',
       punhoAtual: null,
       timestampAtual,
     };
   }
 
-  const anguloCotovelo = calcularAngulo(ombro, cotovelo, punho);
+  let anguloCotovelo;
+  const pose3D = worldLandmarks?.[0];
+  const ombro3D = canhoto ? pose3D?.[11] : pose3D?.[12];
+  const cotovelo3D = canhoto ? pose3D?.[13] : pose3D?.[14];
+  const punho3D = canhoto ? pose3D?.[15] : pose3D?.[16];
+
+  if (ombro3D && cotovelo3D && punho3D) {
+    anguloCotovelo = calcularAngulo3D(ombro3D, cotovelo3D, punho3D);
+  } else {
+    anguloCotovelo = calcularAngulo2D(ombro, cotovelo, punho);
+  }
 
   let rotacaoTronco = 0;
   if (ombroEsq && ombroDir) {
@@ -267,10 +301,7 @@ export function analisarBiomecanica(landmarksList, opcoes = {}) {
   if (ultimoPunho && ultimoTimestamp !== null) {
     const dtSeg = (timestampAtual - ultimoTimestamp) / 1000;
     if (dtSeg > 0.005 && dtSeg < 0.5) {
-      const distNorm = Math.hypot(
-        punho.x - ultimoPunho.x,
-        punho.y - ultimoPunho.y
-      );
+      const distNorm = Math.hypot(punho.x - ultimoPunho.x, punho.y - ultimoPunho.y);
 
       let alturaTronco = 0.3;
       if (ombroEsq && ombroDir && quadrilEsq && quadrilDir) {
@@ -310,30 +341,29 @@ export function analisarBiomecanica(landmarksList, opcoes = {}) {
 export function criarSuavizadorBiomecanico({
   modoPro = false,
   janelaMedia = 6,
-  intervaloStatusMs = 950,
-  duracaoPicoMs = 2500,
+  intervaloStatusMs = 800,
+  duracaoPicoMs = 2200,
 } = {}) {
   let histCotovelo = [];
   let histTronco = [];
   let histVel = [];
+  let histAmplitude = [];
 
   let picoVel = 0;
   let picoVelTs = 0;
-
   let picoTronco = 0;
   let picoTroncoTs = 0;
-
   let ultimoStatusTs = 0;
   let statusTravado = null;
 
-  const media = (arr) =>
-    Math.round(arr.reduce((acc, v) => acc + v, 0) / arr.length);
+  const media = (arr) => Math.round(arr.reduce((acc, v) => acc + v, 0) / arr.length);
 
   return {
     reset() {
       histCotovelo = [];
       histTronco = [];
       histVel = [];
+      histAmplitude = [];
       picoVel = 0;
       picoVelTs = 0;
       picoTronco = 0;
@@ -344,11 +374,7 @@ export function criarSuavizadorBiomecanico({
 
     processar(analiseBruta, tempoRealMs = performance.now()) {
       if (!analiseBruta || !analiseBruta.detectado) {
-        return {
-          ...analiseBruta,
-          velocidadeAtualKmh: 0,
-          rotacaoPico: 0,
-        };
+        return { ...analiseBruta, velocidadeAtualKmh: 0, rotacaoPico: 0 };
       }
 
       histCotovelo.push(analiseBruta.anguloCotovelo);
@@ -364,23 +390,24 @@ export function criarSuavizadorBiomecanico({
       const troncoSuave = media(histTronco);
       const velSuave = media(histVel);
 
+      histAmplitude.push({ t: tempoRealMs, ang: anguloSuave });
+      while (histAmplitude.length > 0 && tempoRealMs - histAmplitude[0].t > 1400) {
+        histAmplitude.shift();
+      }
+      const angs = histAmplitude.map((h) => h.ang);
+      const amplitudeCotovelo = angs.length >= 2 ? Math.max(...angs) - Math.min(...angs) : 0;
+
       if (velSuave >= picoVel || tempoRealMs - picoVelTs >= duracaoPicoMs) {
         picoVel = velSuave;
         picoVelTs = tempoRealMs;
       }
 
-      if (
-        troncoSuave >= picoTronco ||
-        tempoRealMs - picoTroncoTs >= duracaoPicoMs
-      ) {
+      if (troncoSuave >= picoTronco || tempoRealMs - picoTroncoTs >= duracaoPicoMs) {
         picoTronco = troncoSuave;
         picoTroncoTs = tempoRealMs;
       }
 
-      if (
-        !statusTravado ||
-        tempoRealMs - ultimoStatusTs >= intervaloStatusMs
-      ) {
+      if (!statusTravado || tempoRealMs - ultimoStatusTs >= intervaloStatusMs) {
         ultimoStatusTs = tempoRealMs;
         statusTravado = classificarGolpe({
           golpe: analiseBruta.golpe || 'forehand',
@@ -388,6 +415,7 @@ export function criarSuavizadorBiomecanico({
           rotacaoTronco: troncoSuave,
           rotacaoReferencia: picoTronco,
           velocidadeKmh: picoVel,
+          amplitudeCotovelo,
           modoPro,
         });
       }
